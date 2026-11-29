@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ルート一覧エディタ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #f5f5f5;
+    --panel: #ffffff;
+    --panel-2: #f5f5f5;
+    --line: #e6e6e6;
+    --line-2: #d9d9d9;
+    --text: #1e1e1e;
+    --text-2: #757575;
+    --text-3: #b3b3b3;
+    --blue: #0d99ff;
+    --blue-tint: #e5f4ff;
+    --red: #d93b1f;
+    --red-tint: #fdece8;
+    --green: #14ae5c;
+    --green-tint: #e8f6ee;
+    --amber-tint: #fff6e0;
+    --shadow: 0 2px 10px rgba(0,0,0,.06), 0 0 0 .5px rgba(0,0,0,.12);
+    --f-ui: Inter, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, "Hiragino Sans", monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1e1e1e; --panel: #2c2c2c; --panel-2: #383838; --line: #3d3d3d; --line-2: #4a4a4a;
+      --text: #ffffff; --text-2: #b3b3b3; --text-3: #6f6f6f;
+      --blue-tint: #1f3a52; --red: #ff7a5c; --red-tint: #4a2620; --green: #3ccf84; --green-tint: #1f3b2c; --amber-tint: #43391f;
+      --shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 .5px rgba(255,255,255,.1);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1e1e1e; --panel: #2c2c2c; --panel-2: #383838; --line: #3d3d3d; --line-2: #4a4a4a;
+    --text: #ffffff; --text-2: #b3b3b3; --text-3: #6f6f6f;
+    --blue-tint: #1f3a52; --red: #ff7a5c; --red-tint: #4a2620; --green: #3ccf84; --green-tint: #1f3b2c; --amber-tint: #43391f;
+    --shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 .5px rgba(255,255,255,.1);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 12.5px/1.5 var(--f-ui); -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+  html, body { height: 100%; }
+  .wrap {
+    max-width: 1480px; margin: 0 auto; padding-inline: 16px; padding-block: 12px 12px;
+    height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .wrap > * { flex: none; }
+  .wrap > .table-card { flex: 1 1 auto; min-height: 260px; }
+  [hidden] { display: none !important; }
+
+  /* top bar */
+  .bar {
+    position: relative; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); padding: 10px 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 260px; }
+  .logo { flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--text); color: var(--panel); display: grid; place-items: center; }
+  .logo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  .brand-meta { min-width: 0; flex: 1; }
+  .doc-name { width: 100%; max-width: 360px; border: 0; background: transparent; font-weight: 600; font-size: 14px; padding: 2px 4px; border-radius: 4px; }
+  .doc-name:hover { box-shadow: inset 0 0 0 1px var(--line); }
+  .doc-name:focus { outline: none; box-shadow: inset 0 0 0 1px var(--blue); }
+  .status { font-size: 11px; color: var(--text-2); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .btn { height: 30px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 6px; padding: 0 12px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: var(--panel-2); }
+  .btn:disabled { opacity: .4; cursor: default; background: var(--panel); }
+  .btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.icon { width: 30px; padding: 0; justify-content: center; }
+  .btn.danger { color: var(--red); }
+  .btn.armed { background: var(--red); border-color: var(--red); color: #fff; }
+  .menu-wrap { position: relative; }
+  .menu { position: absolute; right: 0; top: 36px; z-index: 30; min-width: 220px; background: #1e1e1e; color: #fff; border-radius: 8px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+  .menu button { display: flex; justify-content: space-between; gap: 16px; width: 100%; border: 0; background: transparent; color: inherit; height: 28px; padding: 0 10px; border-radius: 5px; cursor: default; text-align: left; }
+  .menu button:hover { background: var(--blue); }
+  .menu .kbd { color: #a0a0a0; font-size: 11px; }
+  .menu hr { border: 0; border-top: 1px solid #3a3a3a; margin: 4px 0; }
+
+  /* filters */
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .search { display: flex; align-items: center; gap: 6px; height: 30px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 10px; flex: 0 1 300px; min-width: 180px; }
+  .search:focus-within { border-color: var(--blue); }
+  .search svg { width: 14px; height: 14px; fill: none; stroke: var(--text-2); stroke-width: 1.5; flex: none; }
+  .search input { border: 0; background: transparent; outline: none; flex: 1; min-width: 0; height: 100%; }
+  .seg { display: inline-flex; background: var(--panel-2); border-radius: 7px; padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; height: 26px; padding: 0 10px; border-radius: 5px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.12); }
+  .count { color: var(--text-2); margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  /* summary */
+  .summary { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { background: var(--panel); border-radius: 8px; box-shadow: var(--shadow); padding: 8px 14px; display: grid; min-width: 110px; }
+  .stat dt { font-size: 11px; color: var(--text-2); }
+  .stat dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat.warn dd { color: var(--red); }
+  .summary dl { display: contents; }
+
+  /* table */
+  .table-card { background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); overflow: auto; min-height: 0; overscroll-behavior: contain; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1640px; }
+  th, td { border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  thead th { position: sticky; top: 0; background: var(--panel); z-index: 2; box-shadow: inset 0 -1px 0 var(--line-2); font-size: 11px; font-weight: 600; color: var(--text-2); padding: 0 8px; height: 34px; white-space: nowrap; }
+  thead th.sortable { cursor: pointer; user-select: none; }
+  thead th.sortable:hover { color: var(--text); }
+  .sort-ind { display: inline-block; width: 10px; margin-left: 2px; color: var(--blue); }
+  tbody tr:hover td { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
+  tbody tr.flash td { background: var(--blue-tint); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td { padding: 4px 6px; }
+  td.num { width: 36px; text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; padding-right: 4px; font-size: 11px; }
+  .cell {
+    width: 100%; border: 1px solid transparent; background: transparent; border-radius: 5px; padding: 5px 6px; min-height: 30px;
+    resize: none; overflow: hidden; line-height: 1.45; display: block;
+  }
+  .cell:hover { border-color: var(--line-2); }
+  .cell:focus { outline: none; border-color: var(--blue); background: var(--panel); }
+  .cell.mono { font-family: var(--f-mono); font-size: 12px; }
+  .cell.invalid { border-color: var(--red); background: var(--red-tint); }
+  .cell::placeholder { color: var(--text-3); }
+  td.c-path { width: 210px; }
+  td.c-methods { width: 268px; }
+  td.c-returns { width: 200px; }
+  td.c-auth { width: 128px; }
+  td.c-area { width: 120px; }
+  td.c-def { width: 130px; }
+  td.c-targets { width: 220px; }
+  td.c-ops { width: 72px; white-space: nowrap; }
+  td.c-params { width: 230px; }
+  .pbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; min-height: 30px; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 5px; padding: 4px 6px; cursor: pointer; }
+  .pbtn:hover { border-color: var(--line-2); }
+  .pbtn[aria-expanded="true"] { border-color: var(--blue); background: var(--blue-tint); }
+  .pchip { display: inline-flex; align-items: baseline; gap: 3px; border-radius: 4px; padding: 1px 6px; font-family: var(--f-mono); font-size: 11px; background: var(--panel-2); color: var(--text); white-space: nowrap; }
+  .pchip .k { color: var(--text-2); font-family: var(--f-ui); font-size: 10px; }
+  .pchip.k-path { background: var(--amber-tint); }
+  .pchip.k-file { background: var(--green-tint); }
+  .pnone { color: var(--text-3); }
+  .pmore { color: var(--text-2); font-size: 11px; }
+  tr.prow > td { background: var(--panel-2); padding: 10px 12px 12px 44px; }
+  tbody tr.prow:hover td { background: var(--panel-2); }
+  .ptable { width: 100%; max-width: 1100px; min-width: 0; position: sticky; left: 44px; border-collapse: separate; border-spacing: 0; background: var(--panel); border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+  .ptable th { position: static; height: 28px; font-size: 11px; color: var(--text-2); font-weight: 600; text-align: left; padding: 0 8px; box-shadow: none; border-bottom: 1px solid var(--line); background: transparent; }
+  .ptable td { padding: 3px 4px; border-bottom: 1px solid var(--line); background: transparent !important; }
+  .ptable tr:last-child td { border-bottom: 0; }
+  .ptable .w-kind { width: 120px; } .ptable .w-name { width: 200px; } .ptable .w-from { width: 300px; } .ptable .w-op { width: 40px; }
+  .ptable select { min-width: 100px; }
+  .phead { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; position: sticky; left: 44px; max-width: 1100px; }
+  .phead h3 { margin: 0; font-size: 12px; font-weight: 600; }
+  .phead h3 code { font-family: var(--f-mono); font-weight: 500; }
+  .pempty { padding: 12px; color: var(--text-2); }
+  .methods { display: flex; flex-wrap: nowrap; gap: 4px; }
+  .mchip { border: 1px solid var(--line-2); background: transparent; color: var(--text-3); border-radius: 999px; height: 22px; padding: 0 8px; font-family: var(--f-mono); font-size: 11px; cursor: pointer; }
+  .mchip:hover { color: var(--text); }
+  .mchip.on { border-color: var(--text); color: var(--text); background: var(--panel-2); font-weight: 500; }
+  .pill-select { min-width: 104px; appearance: none; -webkit-appearance: none; border: 1px solid transparent; border-radius: 999px; height: 24px; padding: 0 22px 0 10px; cursor: pointer; font-size: 12px; background-repeat: no-repeat; background-position: right 7px center; background-size: 8px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 4l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E"); }
+  .pill-select.a-required { background-color: var(--blue-tint); color: var(--text); }
+  .pill-select.a-none { background-color: var(--panel-2); color: var(--text-2); }
+  .pill-select.area { background-color: var(--panel-2); }
+  .pill-select option { color: var(--text); background: var(--panel); font-weight: 400; }
+  .ops { display: flex; gap: 2px; opacity: .35; }
+  tr:hover .ops, tr:focus-within .ops { opacity: 1; }
+  .ico-btn { width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .ico-btn:hover { background: var(--panel-2); color: var(--text); }
+  .ico-btn.del:hover { background: var(--red-tint); color: var(--red); }
+  .ico-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .empty { padding: 40px 16px; text-align: center; color: var(--text-2); }
+  .add-row { display: flex; justify-content: flex-start; padding: 8px; border-top: 1px solid var(--line); }
+  .add-row .btn { border-style: dashed; color: var(--text-2); }
+  .add-row .btn:hover { color: var(--text); }
+  .hint { color: var(--text-2); font-size: 11.5px; margin: 0; }
+  .hint kbd { font-family: var(--f-mono); font-size: 11px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #1e1e1e; color: #fff; padding: 8px 10px 8px 14px; border-radius: 8px; font-size: 12px; z-index: 40; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  #toast button { border: 0; background: transparent; color: #7cc4f8; font-weight: 600; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+  #toast button:hover { background: #333; }
+  @media (max-width: 640px) {
+    .actions .label { display: none; }
+    .count { margin-left: 0; }
+  }
+
+  /* tones for option pills */
+  .pill-select.tone-gray { background-color: var(--panel-2); color: var(--text); }
+  .pill-select.tone-blue { background-color: var(--blue-tint); color: var(--text); }
+  .pill-select.tone-green { background-color: var(--green-tint); color: var(--text); }
+  .pill-select.tone-amber { background-color: var(--amber-tint); color: var(--text); }
+  .pill-select.tone-red { background-color: var(--red-tint); color: var(--red); font-weight: 600; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  .swatch.tone-gray { background: var(--text-3); } .swatch.tone-blue { background: var(--blue); } .swatch.tone-green { background: var(--green); }
+  .swatch.tone-amber { background: #e5a000; } .swatch.tone-red { background: var(--red); }
+  .summary .stat dt .swatch { width: 8px; height: 8px; }
+
+  /* column visibility */
+  table.hide-params .col-params, table.hide-returns .col-returns, table.hide-auth .col-auth, table.hide-area .col-area,
+  table.hide-targets .col-targets, table.hide-def .col-def, table.hide-memo .col-memo { display: none; }
+
+  /* sample banner */
+  .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--amber-tint); border-radius: 10px; padding: 10px 14px; }
+  .banner p { margin: 0; flex: 1 1 320px; }
+  .banner strong { font-weight: 600; }
+
+  /* settings dialog */
+  dialog.settings { border: 0; padding: 0; border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+  dialog.settings::backdrop { background: rgba(0,0,0,.35); }
+  .dlg { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100dvh - 48px); }
+  .dlg-head, .dlg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; }
+  .dlg-head { border-bottom: 1px solid var(--line); }
+  .dlg-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .dlg-foot { border-top: 1px solid var(--line); justify-content: flex-end; }
+  .dlg-body { overflow: auto; padding: 6px 18px 18px; display: grid; gap: 18px; }
+  .dsec { display: grid; gap: 8px; }
+  .dsec h3 { margin: 12px 0 0; font-size: 12px; font-weight: 600; }
+  .dsec .desc { margin: 0; color: var(--text-2); font-size: 11.5px; }
+  .opt-list { display: grid; gap: 6px; }
+  .opt { display: grid; grid-template-columns: 1fr 120px 32px; gap: 6px; align-items: center; }
+  .opt .uses { grid-column: 1 / -1; margin-top: -2px; color: var(--text-2); font-size: 11px; }
+  .tinput { height: 30px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); padding: 0 8px; width: 100%; }
+  .tinput:focus { outline: none; border-color: var(--blue); }
+  .tselect { height: 30px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); padding: 0 6px; width: 100%; }
+  .cols { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .cols label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .cols input { accent-color: var(--blue); }
+  .add-opt { justify-self: start; border-style: dashed; color: var(--text-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="bar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"></path></svg></div>
+      <div class="brand-meta">
+        <input id="docName" class="doc-name" aria-label="プロジェクト名" spellcheck="false" placeholder="プロジェクト名">
+        <div id="status" class="status">このブラウザに自動保存</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn icon" data-act="undo" id="undoBtn" aria-label="元に戻す" title="元に戻す"><svg viewBox="0 0 16 16"><path d="M5 4L2.5 6.5 5 9"></path><path d="M2.5 6.5H10a3.5 3.5 0 010 7H7"></path></svg></button>
+      <button class="btn icon" data-act="redo" id="redoBtn" aria-label="やり直す" title="やり直す"><svg viewBox="0 0 16 16"><path d="M11 4l2.5 2.5L11 9"></path><path d="M13.5 6.5H6a3.5 3.5 0 000 7h3"></path></svg></button>
+      <button class="btn" data-act="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"></circle><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"></path></svg><span class="label">設定</span></button>
+      <button class="btn" data-act="add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"></path></svg><span class="label">ルートを追加</span></button>
+      <button class="btn primary" data-act="save">JSON に保存</button>
+      <div class="menu-wrap">
+        <button class="btn icon" id="moreBtn" aria-haspopup="menu" aria-label="その他の操作" title="その他の操作"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".9"></circle><circle cx="8" cy="8" r=".9"></circle><circle cx="12.5" cy="8" r=".9"></circle></svg></button>
+        <div id="moreMenu" class="menu" role="menu" hidden>
+          <button role="menuitem" data-act="open"><span>JSON を開く</span><span class="kbd"></span></button>
+          <button role="menuitem" data-act="save-as"><span>別名で保存…</span><span class="kbd"></span></button>
+          <hr>
+          <button role="menuitem" data-act="export-csv"><span>CSV で書き出す</span><span class="kbd">Excel 用</span></button>
+          <button role="menuitem" data-act="export-md"><span>Markdown の表で書き出す</span><span class="kbd"></span></button>
+          <hr>
+          <button role="menuitem" data-act="new-doc"><span>新しい一覧を始める</span><span class="kbd">空にする</span></button>
+          <button role="menuitem" data-act="load-sample"><span>サンプルを読み込む</span><span class="kbd"></span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner" id="sampleBanner" hidden>
+    <p><strong>サンプルのデータです。</strong>ブログを例にしたルートが入っています。自分のプロジェクトで使うときは、サンプルを消してから登録してください。</p>
+    <button class="btn" data-act="clear-sample">サンプルを消して始める</button>
+    <button class="btn" data-act="keep-sample">このまま編集する</button>
+  </div>
+
+  <section class="summary" aria-label="集計">
+    <dl id="summary"></dl>
+  </section>
+
+  <div class="filters">
+    <label class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg><input id="q" type="search" placeholder="ルート・受け取る値・メモを検索" aria-label="検索"></label>
+    <div class="seg" id="areaSeg" role="group" aria-label="区分で絞り込む"></div>
+    <div class="seg" id="authSeg" role="group" aria-label="認証で絞り込む"></div>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="table-card">
+    <table id="table">
+      <thead>
+        <tr>
+          <th scope="col" class="num">#</th>
+          <th scope="col" class="sortable" data-sort="path">ルート<span class="sort-ind"></span></th>
+          <th scope="col">メソッド</th>
+          <th scope="col" class="col-params">受け取る値</th>
+          <th scope="col" class="sortable col-returns" data-sort="returns">返すもの<span class="sort-ind"></span></th>
+          <th scope="col" class="sortable col-auth" data-sort="auth">認証<span class="sort-ind"></span></th>
+          <th scope="col" class="sortable col-area" data-sort="area">区分<span class="sort-ind"></span></th>
+          <th scope="col" class="col-targets">主な遷移先</th>
+          <th scope="col" class="sortable col-def" data-sort="def">定義<span class="sort-ind"></span></th>
+          <th scope="col" class="col-memo">メモ</th>
+          <th scope="col"><span style="position:absolute;left:-9999px">操作</span></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="add-row"><button class="btn" data-act="add"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"></path></svg>ルートを追加</button></div>
+  </div>
+
+  <p class="hint">セルをクリックするとそのまま書き換えられます。<kbd>Enter</kbd> で次の行の同じ列へ、<kbd>⌘Enter</kbd>（Windows は <kbd>Ctrl+Enter</kbd>）で新しい行を追加します。メモ欄は <kbd>Shift+Enter</kbd> で改行できます。区分・認証の選択肢と表示する列は「設定」で変えられます。</p>
+</div>
+
+<dialog class="settings" id="settings" aria-labelledby="settingsTitle">
+  <div class="dlg">
+    <div class="dlg-head"><h2 id="settingsTitle">設定</h2><button class="btn icon" data-act="close-settings" aria-label="閉じる"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button></div>
+    <div class="dlg-body" id="settingsBody"></div>
+    <div class="dlg-foot"><button class="btn primary" data-act="close-settings">完了</button></div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
+<input type="file" id="fileInput" accept=".json,application/json" hidden>
+
+<script>
+(() => {
+'use strict';
+// ブラウザの保存先はファイルの場所ごとに分ける（複数のプロジェクトに置いても混ざらない）
+const LS = 'route-list:v1:' + decodeURIComponent(location.pathname);
+const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+const MOD = isMac ? '⌘' : 'Ctrl+';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const uid = p => (p || 'r') + Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const PARAM_KINDS = [['query', 'クエリ'], ['form', 'フォーム'], ['json', 'JSON'], ['file', 'ファイル'], ['path', 'パス'], ['header', 'ヘッダー'], ['cookie', 'Cookie']];
+const TONES = [['gray', '灰'], ['blue', '青'], ['green', '緑'], ['amber', '黄'], ['red', '赤']];
+const COLUMNS = [['params', '受け取る値'], ['returns', '返すもの'], ['auth', '認証'], ['area', '区分'], ['targets', '主な遷移先'], ['def', '定義'], ['memo', 'メモ']];
+// 他のツールや旧版の JSON を読んだときに、見覚えのある ID へ付ける表示名
+const KNOWN_LABELS = { public: '公開', private: '非公開', admin: '管理画面', member: '会員', required: '必要', none: '不要' };
+
+const defaultSettings = () => ({
+  areas: [{ id: 'public', label: '公開', tone: 'gray' }, { id: 'member', label: '会員', tone: 'green' }, { id: 'admin', label: '管理画面', tone: 'blue' }],
+  auths: [{ id: 'required', label: '必要', tone: 'blue' }, { id: 'none', label: '不要', tone: 'gray' }],
+  hidden: [],
+});
+const R = (path, methods, returns, auth, area, targets, def, memo = '', params = []) => ({ id: uid(), path, methods, returns, auth, area, targets, def, memo, params });
+const P = (kind, name, from, note = '') => ({ id: uid('p'), kind, name, from, note });
+
+function sampleDoc() {
+  return {
+    version: 1, name: 'サンプル：ブログ', sample: true, settings: defaultSettings(),
+    routes: [
+      R('/', ['GET'], 'index.html', 'none', 'public', '/posts/<id>・/login', 'app.py:10', 'トップ。新着記事を 5 件表示'),
+      R('/posts', ['GET'], 'posts/list.html', 'none', 'public', '/posts/<id>', 'app.py:18', '', [P('query', 'page', '/posts のページ送り', 'ページ番号。省略時は 1'), P('query', 'tag', '記事のタグリンク', '絞り込むタグ')]),
+      R('/posts/<int:id>', ['GET'], 'posts/detail.html／404', 'none', 'public', '/posts', 'app.py:27', '', [P('path', 'id', '/・/posts の記事リンク', '記事 ID。存在しなければ 404')]),
+      R('/login', ['GET', 'POST'], 'login.html', 'none', 'public', '/mypage（成功時 redirect）', 'app.py:40', '', [P('form', 'email', '/login のフォーム', 'メールアドレス'), P('form', 'password', '/login のフォーム', 'パスワード'), P('query', 'next', 'ログインが必要なページからの redirect', 'ログイン後に戻る先')]),
+      R('/logout', ['POST'], 'redirect', 'required', 'member', '/', 'app.py:58', 'ヘッダーのボタンから送信'),
+      R('/mypage', ['GET'], 'mypage.html', 'required', 'member', '/mypage/edit', 'app.py:64', ''),
+      R('/mypage/edit', ['GET', 'POST'], 'mypage/edit.html', 'required', 'member', '/mypage（保存後 redirect）', 'app.py:72', '', [P('form', 'display_name', '/mypage/edit のフォーム', '表示名'), P('file', 'avatar', '/mypage/edit のフォーム', 'アイコン画像（任意）')]),
+      R('/admin/posts', ['GET'], 'admin/posts.html', 'required', 'admin', '/admin/posts/new・/admin/posts/<id>/edit', 'admin.py:12', '管理者ロールのみ'),
+      R('/admin/posts/new', ['GET', 'POST'], 'admin/post_form.html', 'required', 'admin', '/admin/posts（保存後 redirect）', 'admin.py:20', '', [P('form', 'title', '/admin/posts/new のフォーム', '記事タイトル'), P('form', 'body', '/admin/posts/new のフォーム', '本文（Markdown）')]),
+      R('/api/posts', ['GET'], 'JSON', 'none', 'public', '', 'api.py:8', 'フロントエンドの無限スクロール用', [P('query', 'cursor', '/posts の JavaScript', '前回の最後の記事 ID'), P('header', 'Accept', '/posts の JavaScript', 'application/json')]),
+    ],
+  };
+}
+const emptyDoc = () => ({ version: 1, name: '', sample: false, settings: defaultSettings(), routes: [] });
+
+const valid = d => d && Array.isArray(d.routes) && d.routes.every(r => r && typeof r === 'object');
+function normOptions(list, fallback) {
+  const out = [];
+  for (const o of Array.isArray(list) ? list : fallback) {
+    if (!o || !o.id || out.some(x => x.id === o.id)) continue;
+    out.push({ id: String(o.id), label: String(o.label ?? KNOWN_LABELS[o.id] ?? o.id), tone: TONES.some(t => t[0] === o.tone) ? o.tone : 'gray' });
+  }
+  return out.length ? out : clone(fallback);
+}
+function normalize(d) {
+  const def = defaultSettings(), st = d.settings || {};
+  // settings を持たない JSON（旧版など）は、使われている値から選択肢を組み立てる
+  const used = key => [...new Set(d.routes.map(r => r[key]).filter(Boolean).map(String))];
+  const fromUsed = (key, base) => {
+    const ids = used(key);
+    if (!ids.length) return base;
+    return ids.map(id => base.find(o => o.id === id) || { id, label: KNOWN_LABELS[id] || id, tone: id === 'required' || id === 'admin' ? 'blue' : 'gray' });
+  };
+  const settings = {
+    areas: normOptions(st.areas || (d.settings ? null : fromUsed('area', def.areas)), def.areas),
+    auths: normOptions(st.auths || (d.settings ? null : fromUsed('auth', def.auths)), def.auths),
+    hidden: Array.isArray(st.hidden) ? st.hidden.filter(c => COLUMNS.some(x => x[0] === c)) : [],
+  };
+  const ensure = (list, id) => { if (id && !list.some(o => o.id === id)) list.push({ id, label: KNOWN_LABELS[id] || id, tone: 'gray' }); };
+  for (const r of d.routes) { ensure(settings.areas, r.area); ensure(settings.auths, r.auth); }
+  return {
+    version: 1, name: String(d.name ?? ''), sample: !!d.sample, settings,
+    routes: d.routes.map(r => ({
+      id: r.id || uid(), path: String(r.path ?? ''),
+      methods: Array.isArray(r.methods) && r.methods.some(m => METHODS.includes(m)) ? METHODS.filter(m => r.methods.includes(m)) : ['GET'],
+      returns: String(r.returns ?? ''), auth: r.auth || settings.auths[0].id, area: r.area || settings.areas[0].id,
+      targets: String(r.targets ?? ''), def: String(r.def ?? ''), memo: String(r.memo ?? ''),
+      params: (Array.isArray(r.params) ? r.params : []).filter(p => p && typeof p === 'object').map(p => ({
+        id: p.id || uid('p'), kind: PARAM_KINDS.some(k => k[0] === p.kind) ? p.kind : 'query',
+        name: String(p.name ?? ''), from: String(p.from ?? ''), note: String(p.note ?? ''),
+      })),
+    })),
+  };
+}
+let doc;
+try { const s = localStorage.getItem(LS); doc = s && valid(JSON.parse(s)) ? normalize(JSON.parse(s)) : sampleDoc(); } catch (e) { doc = sampleDoc(); }
+
+let filter = { q: '', area: 'all', auth: 'all' };
+let sort = { key: null, dir: 1 };
+let fileHandle = null;
+const expanded = new Set();
+const hist = { stack: [], idx: -1 };
+const optOf = (list, id) => list.find(o => o.id === id) || { id, label: id, tone: 'gray' };
+const area = id => optOf(doc.settings.areas, id);
+const auth = id => optOf(doc.settings.auths, id);
+
+// ---------- history & persistence ----------
+let saveTimer = null;
+function commit(opts = {}) {
+  const s = JSON.stringify(doc);
+  if (s !== hist.stack[hist.idx]) {
+    hist.stack = hist.stack.slice(0, hist.idx + 1); hist.stack.push(s);
+    if (hist.stack.length > 200) hist.stack.shift();
+    hist.idx = hist.stack.length - 1;
+    persist();
+  }
+  if (opts.rows !== false) renderRows();
+  renderChrome();
+}
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(LS, JSON.stringify(doc));
+      const t = new Date();
+      $('#status').textContent = `このブラウザに自動保存 · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    } catch (e) { $('#status').textContent = '自動保存できません（JSON に保存してください）'; }
+  }, 300);
+}
+function restore(i) {
+  if (i < 0 || i >= hist.stack.length) return;
+  hist.idx = i; doc = JSON.parse(hist.stack[i]); persist(); renderRows(); renderChrome();
+  if ($('#settings').open) renderSettings();
+}
+function replaceDoc(d) { doc = d; expanded.clear(); filter = { q: '', area: 'all', auth: 'all' }; $('#q').value = ''; sort = { key: null, dir: 1 }; commit(); }
+
+// ---------- validation ----------
+function problems(r) {
+  const p = [];
+  if (!r.path.trim()) p.push('ルートが空です');
+  else if (!r.path.startsWith('/')) p.push('ルートは / で始めてください');
+  else {
+    const dup = doc.routes.filter(o => o !== r && o.path.trim() === r.path.trim() && o.methods.some(m => r.methods.includes(m)));
+    if (dup.length) p.push(`同じルートとメソッドの行が他に ${dup.length} 件あります`);
+  }
+  return p;
+}
+
+// ---------- rendering ----------
+const kindLabel = k => (PARAM_KINDS.find(x => x[0] === k) || [, k])[1];
+const paramLabel = p => p.kind === 'query' ? `?${p.name}` : p.kind === 'path' ? `<${p.name}>` : p.name;
+const visibleColCount = () => 4 + COLUMNS.filter(c => !doc.settings.hidden.includes(c[0])).length;
+function visibleRows() {
+  const q = filter.q.trim().toLowerCase();
+  let rows = doc.routes.filter(r =>
+    (filter.area === 'all' || r.area === filter.area) &&
+    (filter.auth === 'all' || r.auth === filter.auth) &&
+    (!q || [r.path, r.returns, r.targets, r.def, r.memo, r.methods.join(' '), area(r.area).label, auth(r.auth).label,
+      ...r.params.map(p => `${p.name} ${p.from} ${p.note}`)].join(' ').toLowerCase().includes(q)));
+  if (sort.key) {
+    const idx = (list, id) => { const i = list.findIndex(o => o.id === id); return i < 0 ? 999 : i; };
+    const val = r => sort.key === 'auth' ? idx(doc.settings.auths, r.auth) : sort.key === 'area' ? idx(doc.settings.areas, r.area)
+      : sort.key === 'def' ? `${r.def.replace(/:\d+\s*$/, '')}:${String(parseInt((r.def.match(/(\d+)\s*$/) || [])[1], 10) || 0).padStart(8, '0')}`.toLowerCase()
+      : String(r[sort.key]).toLowerCase();
+    rows = rows.slice().sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
+  }
+  return rows;
+}
+const TRASH = '<svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>';
+const COPY = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5A1 1 0 014 2.5h6.5"/></svg>';
+const PLUS = '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"></path></svg>';
+const optSelect = (field, list, val, aria) => {
+  const o = optOf(list, val);
+  return `<select class="pill-select tone-${o.tone}" data-field="${field}" aria-label="${aria}">${list.map(x => `<option value="${esc(x.id)}"${x.id === val ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`;
+};
+function rowHTML(r, i) {
+  const prob = problems(r);
+  const ta = (field, cls, ph, label) => `<textarea class="cell ${cls}" rows="1" data-field="${field}" placeholder="${ph}" aria-label="${label}"${field === 'path' && prob.length ? ` title="${esc(prob.join(' / '))}"` : ''}>${esc(r[field])}</textarea>`;
+  return `<tr class="rrow" data-id="${r.id}">
+    <td class="num">${i + 1}</td>
+    <td class="c-path">${ta('path', `mono${prob.length ? ' invalid' : ''}`, '/path', 'ルート')}</td>
+    <td class="c-methods"><div class="methods" role="group" aria-label="メソッド">${METHODS.map(m => `<button type="button" class="mchip${r.methods.includes(m) ? ' on' : ''}" data-method="${m}" aria-pressed="${r.methods.includes(m)}">${m}</button>`).join('')}</div></td>
+    <td class="c-params col-params">${paramsCell(r)}</td>
+    <td class="c-returns col-returns">${ta('returns', 'mono', 'template.html / JSON / redirect', '返すもの')}</td>
+    <td class="c-auth col-auth">${optSelect('auth', doc.settings.auths, r.auth, '認証')}</td>
+    <td class="c-area col-area">${optSelect('area', doc.settings.areas, r.area, '区分')}</td>
+    <td class="c-targets col-targets">${ta('targets', '', '遷移先のルート', '主な遷移先')}</td>
+    <td class="c-def col-def">${ta('def', 'mono', 'file.py:1', '定義')}</td>
+    <td class="c-memo col-memo">${ta('memo', '', 'メモ', 'メモ')}</td>
+    <td class="c-ops"><div class="ops"><button type="button" class="ico-btn" data-act="dup" title="複製" aria-label="この行を複製">${COPY}</button><button type="button" class="ico-btn del" data-act="del" title="削除" aria-label="この行を削除">${TRASH}</button></div></td>
+  </tr>${expanded.has(r.id) && !doc.settings.hidden.includes('params') ? paramsRow(r) : ''}`;
+}
+function paramsCell(r) {
+  const open = expanded.has(r.id), max = 4, list = r.params.filter(p => p.name);
+  const chips = list.slice(0, max).map(p => `<span class="pchip k-${p.kind}"><span class="k">${kindLabel(p.kind)}</span>${esc(paramLabel(p))}</span>`).join('');
+  const more = list.length > max ? `<span class="pmore">ほか ${list.length - max} 件</span>` : '';
+  return `<button type="button" class="pbtn" data-act="toggle-params" aria-expanded="${open}" title="受け取る値を${open ? '閉じる' : '編集する'}">${chips || '<span class="pnone">なし（クリックして追加）</span>'}${more}</button>`;
+}
+function paramsRow(r) {
+  const rows = r.params.map(p => `<tr data-pid="${p.id}">
+      <td class="w-kind"><select class="pill-select tone-gray" data-pfield="kind" aria-label="種類">${PARAM_KINDS.map(([v, l]) => `<option value="${v}"${v === p.kind ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td class="w-name"><textarea class="cell mono" rows="1" data-pfield="name" placeholder="name" aria-label="名前">${esc(p.name)}</textarea></td>
+      <td class="w-from"><textarea class="cell" rows="1" data-pfield="from" placeholder="渡す画面（例：/login のフォーム）" aria-label="渡す画面">${esc(p.from)}</textarea></td>
+      <td><textarea class="cell" rows="1" data-pfield="note" placeholder="説明" aria-label="説明">${esc(p.note)}</textarea></td>
+      <td class="w-op"><button type="button" class="ico-btn del" data-act="del-param" title="この値を削除" aria-label="この値を削除">${TRASH}</button></td>
+    </tr>`).join('');
+  return `<tr class="prow" data-id="${r.id}"><td colspan="${visibleColCount()}">
+    <div class="phead"><h3><code>${esc(r.path || '（空のルート）')}</code> が前の画面から受け取る値</h3><button type="button" class="btn" data-act="add-param">${PLUS}値を追加</button></div>
+    ${r.params.length ? `<table class="ptable"><thead><tr><th>種類</th><th>名前</th><th>渡す画面</th><th>説明</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<div class="ptable pempty">受け取る値はありません。クエリ・フォーム・JSON・ファイル・パスなどの値があれば「値を追加」から登録してください。</div>'}
+  </td></tr>`;
+}
+function autosize(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+function renderRows() {
+  const table = $('#table');
+  for (const [c] of COLUMNS) table.classList.toggle(`hide-${c}`, doc.settings.hidden.includes(c));
+  const rows = visibleRows(), tb = $('#rows');
+  const indexOf = new Map(doc.routes.map((r, i) => [r.id, i]));
+  tb.innerHTML = rows.length ? rows.map(r => rowHTML(r, indexOf.get(r.id))).join('')
+    : `<tr><td colspan="${visibleColCount()}" class="empty">${doc.routes.length ? '条件に合うルートがありません。' : 'ルートはまだありません。「ルートを追加」から登録してください。'}</td></tr>`;
+  $$('textarea.cell', tb).forEach(autosize);
+  $('#count').textContent = rows.length === doc.routes.length ? `${rows.length} 件` : `${rows.length} / ${doc.routes.length} 件`;
+}
+function renderChrome() {
+  const rs = doc.routes, st = doc.settings;
+  const stat = (o, n) => `<div class="stat"><dt><span class="swatch tone-${o.tone}"></span>${esc(o.label)}</dt><dd>${n}</dd></div>`;
+  $('#summary').innerHTML = `<div class="stat"><dt>ルート</dt><dd>${rs.length}</dd></div>`
+    + st.areas.map(o => stat(o, rs.filter(r => r.area === o.id).length)).join('')
+    + st.auths.map(o => stat({ ...o, label: `認証：${o.label}` }, rs.filter(r => r.auth === o.id).length)).join('');
+  if (filter.area !== 'all' && !st.areas.some(o => o.id === filter.area)) filter.area = 'all';
+  if (filter.auth !== 'all' && !st.auths.some(o => o.id === filter.auth)) filter.auth = 'all';
+  $('#areaSeg').innerHTML = `<button data-area="all" class="${filter.area === 'all' ? 'on' : ''}">区分：すべて</button>` + st.areas.map(o => `<button data-area="${esc(o.id)}" class="${filter.area === o.id ? 'on' : ''}">${esc(o.label)}</button>`).join('');
+  $('#authSeg').innerHTML = `<button data-auth="all" class="${filter.auth === 'all' ? 'on' : ''}">認証：すべて</button>` + st.auths.map(o => `<button data-auth="${esc(o.id)}" class="${filter.auth === o.id ? 'on' : ''}">${esc(o.label)}</button>`).join('');
+  $('#areaSeg').hidden = st.hidden.includes('area');
+  $('#authSeg').hidden = st.hidden.includes('auth');
+  $('#undoBtn').disabled = hist.idx <= 0;
+  $('#redoBtn').disabled = hist.idx >= hist.stack.length - 1;
+  $('#sampleBanner').hidden = !doc.sample;
+  const n = $('#docName'); if (document.activeElement !== n) n.value = doc.name;
+  document.title = doc.name ? `${doc.name} ルート一覧` : 'ルート一覧エディタ';
+  for (const th of $$('th[data-sort]')) th.querySelector('.sort-ind').textContent = sort.key === th.dataset.sort ? (sort.dir > 0 ? '↑' : '↓') : '';
+}
+function refreshValidity() {
+  for (const tr of $$('#rows tr.rrow')) {
+    const r = doc.routes.find(x => x.id === tr.dataset.id); if (!r) continue;
+    const p = problems(r), t = tr.querySelector('[data-field="path"]');
+    t.classList.toggle('invalid', p.length > 0);
+    if (p.length) t.title = p.join(' / '); else t.removeAttribute('title');
+  }
+}
+
+// ---------- settings dialog ----------
+function renderSettings() {
+  const st = doc.settings;
+  const optRows = (key, list, field) => list.map(o => {
+    const uses = doc.routes.filter(r => r[field] === o.id).length;
+    const canDel = list.length > 1;
+    return `<div class="opt" data-okey="${key}" data-oid="${esc(o.id)}">
+      <input class="tinput" data-ofield="label" value="${esc(o.label)}" aria-label="表示名">
+      <select class="tselect" data-ofield="tone" aria-label="色">${TONES.map(([v, l]) => `<option value="${v}"${v === o.tone ? ' selected' : ''}>色：${l}</option>`).join('')}</select>
+      <button class="ico-btn del" data-act="del-opt" title="${canDel ? '削除' : '最後の 1 つは消せません'}" aria-label="${esc(o.label)} を削除"${canDel ? '' : ' disabled'}>${TRASH}</button>
+      ${uses ? `<span class="uses">${uses} 件のルートで使用中。削除すると、それらは「${esc(list.find(x => x !== o)?.label || '')}」に移ります</span>` : ''}
+    </div>`;
+  }).join('');
+  $('#settingsBody').innerHTML = `
+    <div class="dsec"><h3>プロジェクト名</h3><input class="tinput" id="setName" value="${esc(doc.name)}" placeholder="例：ブログ管理システム"></div>
+    <div class="dsec"><h3>区分の選択肢</h3><p class="desc">画面のまとまりです。「公開」「会員」「管理画面」「API」など、プロジェクトに合わせて変えてください。</p>
+      <div class="opt-list">${optRows('areas', st.areas, 'area')}</div><button class="btn add-opt" data-act="add-opt" data-okey="areas">${PLUS}区分を追加</button></div>
+    <div class="dsec"><h3>認証の選択肢</h3><p class="desc">「必要」「不要」のほか、「管理者のみ」「API キー」なども登録できます。</p>
+      <div class="opt-list">${optRows('auths', st.auths, 'auth')}</div><button class="btn add-opt" data-act="add-opt" data-okey="auths">${PLUS}認証の種類を追加</button></div>
+    <div class="dsec"><h3>表示する列</h3><p class="desc">「ルート」と「メソッド」は常に表示します。非表示にした列のデータは消えず、書き出しにも含まれます。</p>
+      <div class="cols">${COLUMNS.map(([c, l]) => `<label><input type="checkbox" data-col="${c}"${st.hidden.includes(c) ? '' : ' checked'}>${l}</label>`).join('')}</div></div>`;
+}
+const settingsEl = $('#settings');
+settingsEl.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.id === 'setName') { doc.name = t.value; renderChrome(); return; }
+  const row = t.closest('.opt'); if (!row || !t.dataset.ofield) return;
+  const o = doc.settings[row.dataset.okey].find(x => x.id === row.dataset.oid); if (!o) return;
+  o[t.dataset.ofield] = t.dataset.ofield === 'label' ? (t.value || o.id) : t.value;
+  renderRows(); renderChrome();
+});
+settingsEl.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.dataset.col) {
+    const h = new Set(doc.settings.hidden); t.checked ? h.delete(t.dataset.col) : h.add(t.dataset.col);
+    doc.settings.hidden = COLUMNS.map(c => c[0]).filter(c => h.has(c));
+  }
+  commit();
+});
+settingsEl.addEventListener('close', () => commit());
+
+// ---------- operations ----------
+const rowOf = el => { const tr = el.closest('tr[data-id]'); return tr && doc.routes.find(r => r.id === tr.dataset.id); };
+const paramOf = (el, r) => { const tr = el.closest('tr[data-pid]'); return tr && r.params.find(p => p.id === tr.dataset.pid); };
+function focusRow(id, field = 'path') {
+  const tr = $(`#rows tr.rrow[data-id="${id}"]`); if (!tr) return;
+  tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 900);
+  const t = tr.querySelector(`[data-field="${field}"]`); if (t) { t.focus(); if (t.select) t.select(); }
+  tr.scrollIntoView({ block: 'nearest' });
+}
+function addRow(after) {
+  const st = doc.settings;
+  const a = filter.area !== 'all' ? filter.area : after ? after.area : st.areas[0].id;
+  const u = filter.auth !== 'all' ? filter.auth : after ? after.auth : (st.auths.find(o => o.id === 'none') || st.auths[st.auths.length - 1]).id;
+  const r = R('/', ['GET'], '', u, a, '', '', '');
+  if (after) doc.routes.splice(doc.routes.indexOf(after) + 1, 0, r); else doc.routes.push(r);
+  filter.q = ''; $('#q').value = ''; sort.key = null;
+  commit(); focusRow(r.id);
+}
+function dupRow(r) {
+  const c = { ...clone(r), id: uid() };
+  c.params = c.params.map(p => ({ ...p, id: uid('p') }));
+  doc.routes.splice(doc.routes.indexOf(r) + 1, 0, c);
+  commit(); focusRow(c.id);
+}
+function delRow(r) {
+  const i = doc.routes.indexOf(r); if (i < 0) return;
+  doc.routes.splice(i, 1); expanded.delete(r.id); commit();
+  toast(`${r.path || '（空のルート）'} を削除しました`, '元に戻す', () => restore(hist.idx - 1));
+}
+function refreshParamsCell(r) { const td = $(`#rows tr.rrow[data-id="${r.id}"] .c-params`); if (td) td.innerHTML = paramsCell(r); }
+
+// ---------- toast ----------
+let toastTimer = null;
+function toast(msg, actLabel, fn) {
+  const t = $('#toast'), b = $('#toastAct');
+  $('#toastMsg').textContent = msg;
+  b.hidden = !actLabel; b.textContent = actLabel || ''; b.onclick = () => { t.hidden = true; fn && fn(); };
+  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, actLabel ? 6000 : 2400);
+}
+
+// ---------- file I/O ----------
+const safeName = s => (s || 'routes').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'routes';
+const baseName = () => `${safeName(doc.name || 'routes')}-routes`;
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+async function saveFile(as) {
+  const data = JSON.stringify({ ...doc, sample: undefined }, null, 2);
+  if (window.showSaveFilePicker) {
+    try {
+      if (!fileHandle || as) fileHandle = await window.showSaveFilePicker({ suggestedName: `${baseName()}.json`, types: [{ description: 'ルート一覧', accept: { 'application/json': ['.json'] } }] });
+      const w = await fileHandle.createWritable(); await w.write(data); await w.close();
+      toast(`${fileHandle.name} に保存しました（次回から ${MOD}S で上書き）`); return;
+    } catch (e) { if (e && e.name === 'AbortError') return; fileHandle = null; }
+  }
+  download(`${baseName()}.json`, data, 'application/json'); toast('JSON をダウンロードしました');
+}
+function loadText(text, name) {
+  let d; try { d = JSON.parse(text); } catch (e) { toast('JSON として読めませんでした'); return; }
+  if (!valid(d)) { toast('ルート一覧の形式ではありません（routes がありません）'); return; }
+  const n = normalize(d); n.sample = false; replaceDoc(n); toast(`${name || 'ファイル'} を開きました`);
+}
+async function openFile() {
+  if (window.showOpenFilePicker) {
+    try {
+      const [h] = await window.showOpenFilePicker({ types: [{ description: 'ルート一覧', accept: { 'application/json': ['.json'] } }] });
+      fileHandle = h; const f = await h.getFile(); loadText(await f.text(), f.name); return;
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  $('#fileInput').click();
+}
+$('#fileInput').addEventListener('change', async ev => { const f = ev.target.files[0]; if (f) loadText(await f.text(), f.name); ev.target.value = ''; });
+window.addEventListener('dragover', ev => ev.preventDefault());
+window.addEventListener('drop', async ev => { ev.preventDefault(); const f = ev.dataTransfer.files[0]; if (f && /\.json$/i.test(f.name)) loadText(await f.text(), f.name); });
+
+function paramsText(r, sep) {
+  return r.params.filter(p => p.name).map(p => `${kindLabel(p.kind)} ${paramLabel(p)}${p.from ? `（${p.from}）` : ''}${p.note ? `：${p.note}` : ''}`).join(sep);
+}
+function exportCols() {
+  const cols = [['ルート', r => r.path], ['メソッド', r => r.methods.join(' ')]];
+  const map = { params: r => paramsText(r, '\n'), returns: r => r.returns, auth: r => auth(r.auth).label, area: r => area(r.area).label, targets: r => r.targets, def: r => r.def, memo: r => r.memo };
+  for (const [c, l] of COLUMNS) if (!doc.settings.hidden.includes(c)) cols.push([l, map[c]]);
+  return cols;
+}
+function exportCSV() {
+  const cols = exportCols(), q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [cols.map(c => q(c[0])).join(','), ...doc.routes.map(r => cols.map(c => q(c[1](r))).join(','))];
+  download(`${baseName()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv'); toast('CSV を書き出しました');
+}
+function exportMD() {
+  const cols = exportCols(), cell = v => String(v).replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+  const lines = [`| ${cols.map(c => c[0]).join(' | ')} |`, `| ${cols.map(() => '---').join(' | ')} |`,
+    ...doc.routes.map(r => `| ${cols.map((c, i) => i === 0 ? `\`${cell(c[1](r))}\`` : cell(c[1](r))).join(' | ')} |`)];
+  download(`${baseName()}.md`, `# ${doc.name || 'ルート一覧'}\n\n${lines.join('\n')}\n`, 'text/markdown'); toast('Markdown を書き出しました');
+}
+
+// ---------- events ----------
+const tb = $('#rows');
+tb.addEventListener('input', ev => {
+  const t = ev.target, r = rowOf(t); if (!r) return;
+  if (t.dataset.pfield) {
+    const p = paramOf(t, r); if (!p) return;
+    p[t.dataset.pfield] = t.value; if (t.tagName === 'TEXTAREA') autosize(t);
+    refreshParamsCell(r); return;
+  }
+  if (t.tagName === 'TEXTAREA' && t.dataset.field) { r[t.dataset.field] = t.value; autosize(t); if (t.dataset.field === 'path') refreshValidity(); }
+});
+tb.addEventListener('change', ev => {
+  const t = ev.target, r = rowOf(t); if (!r) return;
+  if (t.dataset.pfield) { const p = paramOf(t, r); if (p) p[t.dataset.pfield] = t.value; refreshParamsCell(r); commit({ rows: false }); return; }
+  if (!t.dataset.field) return;
+  if (t.tagName === 'SELECT') {
+    r[t.dataset.field] = t.value;
+    const list = t.dataset.field === 'auth' ? doc.settings.auths : doc.settings.areas;
+    t.className = `pill-select tone-${optOf(list, t.value).tone}`;
+  }
+  commit({ rows: false });
+  if (t.tagName === 'SELECT' && (filter.area !== 'all' || filter.auth !== 'all' || sort.key)) renderRows();
+});
+tb.addEventListener('keydown', ev => {
+  const t = ev.target; if (t.tagName !== 'TEXTAREA' || ev.isComposing) return;
+  if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); const r = rowOf(t); t.blur(); addRow(r); return; }
+  if (ev.key === 'Enter' && !(ev.shiftKey && (t.dataset.field === 'memo' || t.dataset.pfield === 'note'))) {
+    ev.preventDefault();
+    if (t.dataset.pfield) { t.blur(); return; }
+    const rows = $$('#rows tr.rrow'), at = rows.indexOf(t.closest('tr.rrow')), next = rows[at + (ev.shiftKey ? -1 : 1)];
+    const n = next && next.querySelector(`[data-field="${t.dataset.field}"]`);
+    if (n) { n.focus(); n.select(); } else t.blur();
+  }
+  if (ev.key === 'Escape') t.blur();
+});
+
+let armed = null;
+function arm(el, text, fn) {
+  if (armed === el) { armed = null; fn(); return; }
+  armed = el; const span = el.querySelector('span') || el, orig = span.textContent;
+  span.textContent = text; el.style.background = 'var(--red)';
+  setTimeout(() => { if (armed === el) armed = null; span.textContent = orig; el.style.background = ''; }, 4000);
+}
+document.addEventListener('click', ev => {
+  const chip = ev.target.closest('.mchip');
+  if (chip) {
+    const r = rowOf(chip), m = chip.dataset.method;
+    if (r.methods.includes(m)) { if (r.methods.length === 1) { toast('メソッドは 1 つ以上選んでください'); return; } r.methods = r.methods.filter(x => x !== m); }
+    else r.methods = METHODS.filter(x => x === m || r.methods.includes(x));
+    chip.classList.toggle('on'); chip.setAttribute('aria-pressed', String(r.methods.includes(m)));
+    commit({ rows: false }); refreshValidity(); return;
+  }
+  const a = ev.target.closest('[data-act]');
+  if (a && !a.disabled) {
+    const r = rowOf(a), act = a.dataset.act;
+    if (!['new-doc', 'load-sample'].includes(act)) $('#moreMenu').hidden = true;
+    switch (act) {
+      case 'add': addRow(); break;
+      case 'dup': dupRow(r); break;
+      case 'del': delRow(r); break;
+      case 'toggle-params': expanded.has(r.id) ? expanded.delete(r.id) : expanded.add(r.id); renderRows(); break;
+      case 'add-param': {
+        const p = P('query', '', '', ''); r.params.push(p); commit();
+        const t = $(`#rows tr[data-pid="${p.id}"] [data-pfield="name"]`); if (t) t.focus();
+        break;
+      }
+      case 'del-param': {
+        const p = paramOf(a, r); if (!p) break;
+        r.params = r.params.filter(x => x !== p); commit();
+        toast(`${p.name || '空の値'} を削除しました`, '元に戻す', () => restore(hist.idx - 1));
+        break;
+      }
+      case 'undo': restore(hist.idx - 1); break;
+      case 'redo': restore(hist.idx + 1); break;
+      case 'save': saveFile(false); break;
+      case 'save-as': saveFile(true); break;
+      case 'open': openFile(); break;
+      case 'export-csv': exportCSV(); break;
+      case 'export-md': exportMD(); break;
+      case 'settings': renderSettings(); settingsEl.showModal(); break;
+      case 'close-settings': settingsEl.close(); break;
+      case 'add-opt': {
+        const key = a.dataset.okey, o = { id: uid('o'), label: key === 'areas' ? '新しい区分' : '新しい認証', tone: 'gray' };
+        doc.settings[key].push(o); commit(); renderSettings();
+        const inp = $(`.opt[data-oid="${o.id}"] [data-ofield="label"]`, settingsEl); if (inp) { inp.focus(); inp.select(); }
+        break;
+      }
+      case 'del-opt': {
+        const row = a.closest('.opt'), key = row.dataset.okey, field = key === 'areas' ? 'area' : 'auth', list = doc.settings[key];
+        if (list.length < 2) break;
+        const o = list.find(x => x.id === row.dataset.oid), to = list.find(x => x !== o);
+        for (const rt of doc.routes) if (rt[field] === o.id) rt[field] = to.id;
+        doc.settings[key] = list.filter(x => x !== o);
+        commit(); renderSettings();
+        toast(`「${o.label}」を削除しました`, '元に戻す', () => restore(hist.idx - 1));
+        break;
+      }
+      case 'clear-sample': replaceDoc(emptyDoc()); toast('空の一覧になりました。「設定」で区分と認証の選択肢を決めておくと便利です', '元に戻す', () => restore(hist.idx - 1)); break;
+      case 'keep-sample': doc.sample = false; commit({ rows: false }); break;
+      case 'new-doc': arm(a, 'もう一度押すと空にします', () => { $('#moreMenu').hidden = true; replaceDoc(emptyDoc()); toast('空の一覧になりました', '元に戻す', () => restore(hist.idx - 1)); }); break;
+      case 'load-sample': arm(a, 'もう一度押すと置き換えます', () => { $('#moreMenu').hidden = true; replaceDoc(sampleDoc()); toast('サンプルを読み込みました', '元に戻す', () => restore(hist.idx - 1)); }); break;
+    }
+    return;
+  }
+  if (ev.target.closest('#moreBtn')) { $('#moreMenu').hidden = !$('#moreMenu').hidden; return; }
+  if (!ev.target.closest('#moreMenu')) $('#moreMenu').hidden = true;
+  const ar = ev.target.closest('[data-area]'); if (ar) { filter.area = ar.dataset.area; renderRows(); renderChrome(); return; }
+  const au = ev.target.closest('[data-auth]'); if (au) { filter.auth = au.dataset.auth; renderRows(); renderChrome(); return; }
+  const th = ev.target.closest('th[data-sort]');
+  if (th) {
+    const k = th.dataset.sort;
+    if (sort.key !== k) sort = { key: k, dir: 1 }; else if (sort.dir === 1) sort.dir = -1; else sort = { key: null, dir: 1 };
+    renderRows(); renderChrome();
+  }
+});
+$('#q').addEventListener('input', ev => { filter.q = ev.target.value; renderRows(); });
+$('#docName').addEventListener('input', ev => { doc.name = ev.target.value; document.title = doc.name ? `${doc.name} ルート一覧` : 'ルート一覧エディタ'; });
+$('#docName').addEventListener('change', () => commit({ rows: false }));
+const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+window.addEventListener('keydown', ev => {
+  const mod = ev.metaKey || ev.ctrlKey;
+  if (mod && ev.code === 'KeyS') { ev.preventDefault(); saveFile(ev.shiftKey); return; }
+  if (typing(ev.target) || settingsEl.open) return;
+  if (mod && ev.code === 'KeyZ') { ev.preventDefault(); ev.shiftKey ? restore(hist.idx + 1) : restore(hist.idx - 1); return; }
+  if (mod && ev.code === 'KeyY') { ev.preventDefault(); restore(hist.idx + 1); return; }
+  if (mod && ev.code === 'Enter') { ev.preventDefault(); addRow(); return; }
+  if (ev.code === 'Escape') $('#moreMenu').hidden = true;
+});
+window.addEventListener('resize', () => $$('textarea.cell').forEach(autosize));
+
+commit();
+})();
+
+</script>
+</body>
+</html>
