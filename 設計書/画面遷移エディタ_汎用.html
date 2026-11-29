@@ -169,6 +169,7 @@
   .align-row { display: flex; gap: 2px; justify-content: space-between; }
   .align-row .icon-btn { width: 28px; height: 28px; }
   .muted { color: var(--ui-text-2); font-size: 11px; margin: 0; line-height: 1.6; }
+  .warn-text { color: var(--danger-ui); font-size: 11px; margin: 0; line-height: 1.6; }
   .conns { display: grid; gap: 2px; }
   .conn { display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 4px 6px; cursor: pointer; }
   .conn:hover { background: var(--ui-bg-2); }
@@ -369,9 +370,11 @@ const N = (id, type, x, y, w, h, route, title, sub, variant) => {
   if (type === 'text') n.fontSize = 12;
   return n;
 };
+// 初期データの矢印のメソッド（ここにない矢印は GET）
+const DEFAULT_METHODS = { ve5: 'none', ve6: 'redirect', ae3: 'POST', ae4: 'POST' };
 const E = (id, from, to, label, o = {}) => ({
   id, from, to, label: label || '', style: 'solid', arrow: 'end', route: 'elbow',
-  fromSide: 'auto', toSide: 'auto', fromAt: 0.5, toAt: 0.5, labelT: 0.5, ...o,
+  fromSide: 'auto', toSide: 'auto', fromAt: 0.5, toAt: 0.5, labelT: 0.5, method: DEFAULT_METHODS[id] || 'GET', ...o,
 });
 
 function sampleDoc() {
@@ -454,6 +457,9 @@ text{font-family:var(--f-ui)}
 .elabel text{font-size:11.5px;fill:var(--d-ink-2)}
 .edge.s-danger .elabel text{fill:var(--d-danger)}
 .ah-n{fill:var(--d-ink-2)}.ah-d{fill:var(--d-danger)}.ah-sel{fill:var(--blue)}
+.mbadge text{font-family:var(--f-mono);font-size:9.5px;font-weight:600;fill:#ffffff}
+.mb-get rect{fill:#2f6fd0}.mb-post rect{fill:#13855c}.mb-put rect,.mb-patch rect{fill:#b26b00}.mb-delete rect{fill:#c2372b}.mb-redirect rect{fill:#7353d6}
+.elabel.warn > rect{stroke:var(--d-danger);stroke-width:1.5}
 `;
 const LIGHT = {
   '--d-surface': '#ffffff', '--d-ink': '#16252b', '--d-ink-2': '#4d5f67', '--d-ink-3': '#8a9aa1', '--d-line': '#c3d0d5',
@@ -597,8 +603,12 @@ function labelPt(e, g) {
   const p = pointAt(g.pts, e.labelT ?? .5);
   return { x: p.x, y: p.y, anchor: 'middle' };
 }
+const methodOf = e => e.method || 'GET';
+const badgeW = m => m && m !== 'none' ? Math.round(m.length * 6 + 10) : 0;
+const hasChip = e => !!e.label || methodOf(e) !== 'none';
 function labelRect(e, g) {
-  const L = labelPt(e, g), w = Math.round(textW(e.label, 11.5) + 12), h = 19;
+  const bw = badgeW(methodOf(e)), tw = e.label ? textW(e.label, 11.5) : 0;
+  const L = labelPt(e, g), w = Math.round(bw && tw ? bw + tw + 17 : bw ? bw + 8 : tw + 12), h = 19;
   const x = L.anchor === 'start' ? L.x : L.anchor === 'end' ? L.x - w : L.x - w / 2;
   return { x, y: L.y - h / 2, w, h, cy: L.y };
 }
@@ -620,6 +630,30 @@ function lineLayout(n) {
 }
 const nodeRx = n => n.type === 'process' || n.type === 'actor' ? Math.min(n.h / 2, n.w / 2) : n.type === 'zone' ? 10 : n.type === 'text' ? 3 : 6;
 const nameOf = n => n ? (n.title || n.route || TYPES[n.type].label) : '（削除済み）';
+const EDGE_METHODS = [['GET', 'GET（リンク・画面遷移）'], ['POST', 'POST（フォーム送信）'], ['PUT', 'PUT'], ['PATCH', 'PATCH'], ['DELETE', 'DELETE'], ['redirect', 'redirect（サーバーからの転送）'], ['none', '指定なし']];
+// 画面のルート欄（例：「GET · POST /login」）の、パスより前に書かれたメソッドを読む
+function acceptedMethods(n) {
+  if (!n || !n.route) return null;
+  const head = n.route.split('/')[0].toUpperCase();
+  const ms = head.match(/\b(GET|POST|PUT|PATCH|DELETE)\b/g);
+  return ms && ms.length ? [...new Set(ms)] : null;
+}
+function edgeWarn(e, map) {
+  const m = methodOf(e);
+  if (m === 'none') return '';
+  const need = m === 'redirect' ? 'GET' : m, what = m === 'redirect' ? 'redirect 後の GET' : m;
+  const check = (n, dir) => {
+    const acc = acceptedMethods(n);
+    return acc && !acc.includes(need) ? `${dir}「${nameOf(n)}」は ${acc.join('・')} しか受け付けません（この矢印は ${what}）` : '';
+  };
+  const msgs = [check(map.get(e.to), '行き先')];
+  if ((e.arrow || 'end') === 'both') msgs.push(check(map.get(e.from), '戻り先'));
+  return msgs.filter(Boolean).join(' / ');
+}
+function migrate(d) {
+  for (const p of d.pages) for (const e of p.edges) if (!e.method) e.method = 'GET';
+  return d;
+}
 function fitText(n) {
   const fs = n.fontSize || 12;
   n.w = Math.max(24, Math.round(textW(n.title || ' ', fs) + 16));
@@ -629,7 +663,7 @@ function fitText(n) {
 // ---------- state ----------
 const valid = d => d && Array.isArray(d.pages) && d.pages.length > 0 && d.pages.every(p => p && p.id && Array.isArray(p.nodes) && Array.isArray(p.edges));
 function loadDoc() {
-  try { const s = localStorage.getItem(LS_DOC); if (s) { const d = JSON.parse(s); if (valid(d)) return d; } } catch (e) {}
+  try { const s = localStorage.getItem(LS_DOC); if (s) { const d = JSON.parse(s); if (valid(d)) return migrate(d); } } catch (e) {}
   return sampleDoc();
 }
 let doc = loadDoc();
@@ -721,7 +755,7 @@ function contentBBox(p, map) {
   for (const e of p.edges) {
     const g = edgeGeom(e, map); if (!g) continue;
     for (const q of g.pts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
-    if (e.label) { const r = labelRect(e, g); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+    if (hasChip(e)) { const r = labelRect(e, g); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
@@ -800,9 +834,12 @@ function edgeSVG(e, map, ex) {
   let s = `<g class="edge s-${style}${selected ? ' sel' : ''}${hl}"${ex ? '' : ` data-kind="edge" data-id="${e.id}"`}>`;
   if (!ex) s += `<path class="ehit" d="${g.d}"/>`;
   s += `<path class="eline" d="${g.d}"${ms}${me}/>`;
-  if (e.label) {
-    const r = labelRect(e, g);
-    s += `<g class="elabel"${ex ? '' : ` data-kind="label" data-id="${e.id}"`}><rect x="${r1(r.x)}" y="${r1(r.y)}" width="${r.w}" height="${r.h}" rx="4"/><text x="${r1(r.x + r.w / 2)}" y="${r1(r.cy + 4)}" text-anchor="middle">${esc(e.label)}</text></g>`;
+  if (hasChip(e)) {
+    const r = labelRect(e, g), m = methodOf(e), bw = badgeW(m), warn = !ex && edgeWarn(e, map);
+    let inner = '';
+    if (bw) inner += `<g class="mbadge mb-${m.toLowerCase()}"><rect x="${r1(r.x + 4)}" y="${r1(r.cy - 6.5)}" width="${bw}" height="13" rx="3"/><text x="${r1(r.x + 4 + bw / 2)}" y="${r1(r.cy + 3.3)}" text-anchor="middle">${m}</text></g>`;
+    if (e.label) inner += `<text x="${r1(r.x + (bw ? bw + 9 : 6))}" y="${r1(r.cy + 4)}">${esc(e.label)}</text>`;
+    s += `<g class="elabel${warn ? ' warn' : ''}"${ex ? '' : ` data-kind="label" data-id="${e.id}"`}><rect x="${r1(r.x)}" y="${r1(r.y)}" width="${r.w}" height="${r.h}" rx="4"/>${inner}${warn ? `<title>${esc(warn)}</title>` : ''}</g>`;
   }
   return s + '</g>';
 }
@@ -917,7 +954,7 @@ function renderLayers() {
   if (zones.length) h += `<div class="group-label">範囲</div><ul class="list layers">${zones.map(n => item(n.id, 'zone', nameOf(n), n.variant)).join('')}</ul>`;
   if (p.edges.length) {
     h += `<div class="group-label">矢印（${p.edges.length}）</div><ul class="list layers">` + p.edges.map(e => {
-      const nm = `${nameOf(map.get(e.from))} → ${nameOf(map.get(e.to))}${e.label ? `「${e.label}」` : ''}`;
+      const nm = `${methodOf(e) !== 'none' ? methodOf(e) + ' ' : ''}${nameOf(map.get(e.from))} → ${nameOf(map.get(e.to))}${e.label ? `「${e.label}」` : ''}`;
       return item(e.id, 'edge', nm, e.style === 'danger' ? 'danger' : 'normal');
     }).join('') + '</ul>';
   }
@@ -943,7 +980,7 @@ function renderProps(force) {
   const el = $('#props');
   const nodes = selNodes(), edges = selEdges();
   const key = [pageId, [...sel].sort().join(','), nodes.map(n => n.type + n.variant).join(),
-    edges.map(e => [e.style, e.arrow, e.route, e.fromSide, e.toSide].join(':')).join()].join('|');
+    edges.map(e => [e.style, e.arrow, e.route, e.fromSide, e.toSide, methodOf(e), edgeWarn(e, nodeMap())].join(':')).join()].join('|');
   if (!force && key === propsKey) { syncProps(el); return; }
   propsKey = key;
   el.innerHTML = buildProps(nodes, edges);
@@ -1017,6 +1054,11 @@ function edgePanel(edges) {
     h += `<div class="psec"><h3>矢印</h3><div class="ends"><button class="chipbtn" data-select="${e.from}">${esc(nameOf(map.get(e.from)))}</button><span>→</span><button class="chipbtn" data-select="${e.to}">${esc(nameOf(map.get(e.to)))}</button></div>${textField('ラベル', 'e.label', e.label, '例：送信ボタン')}</div>`;
   } else {
     h += `<div class="psec"><h3>${edges.length} 本の矢印</h3></div>`;
+  }
+  {
+    const map = nodeMap(), warns = edges.map(x => edgeWarn(x, map)).filter(Boolean);
+    h += `<div class="psec"><h3>リクエスト</h3>${selectField('e.method', EDGE_METHODS, sameVal(edges.map(x => ({ method: methodOf(x) })), 'method'), 'メソッド')}
+      <p class="muted">この矢印で次の画面へ移るときのリクエストです。ラベルの先頭にバッジで表示されます。</p>${warns.map(w => `<p class="warn-text">⚠ ${esc(w)}</p>`).join('')}</div>`;
   }
   h += `<div class="psec"><h3>線</h3>${selectField('e.style', [['solid', '実線'], ['danger', '警告（赤の破線）'], ['dashed', '破線（灰）']], sameVal(edges, 'style'), '線の種類')}
     <span class="cap">矢印の向き</span>${seg('e.arrow', [['end', '終点'], ['both', '両方'], ['none', 'なし'], ['block', '遮断']], sameVal(edges, 'arrow'))}
@@ -1551,6 +1593,7 @@ function loadJSON(text, name) {
   let d;
   try { d = JSON.parse(text); } catch (e) { toast('JSON として読めませんでした'); return; }
   if (!valid(d)) { toast('このエディタの形式ではありません（pages がありません）'); return; }
+  migrate(d);
   doc = d; doc.sample = false; pageId = doc.pages[0].id; sel.clear(); views = {};
   commit(); saveViews();
   toast(`${name || 'ファイル'} を開きました`);
